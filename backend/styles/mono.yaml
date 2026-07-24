@@ -1,6 +1,0 @@
-id: mono
-name: "Mono"
-description: "Desaturated black-and-white with lifted contrast for a moody, timeless feel."
-filters: >-
-  hue=s=0,
-  eq=contrast=1.15:gamma=1.03

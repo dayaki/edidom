@@ -1,8 +1,0 @@
-id: original
-name: "16:9 Original"
-description: >
-  Keep the source geometry unchanged. Style and watermark still apply. Useful as
-  the no-op / passthrough layout.
-aspect: source
-graph: >-
-  [IN]scale={W}:{H}:flags=bicubic,setsar=1[OUT]
