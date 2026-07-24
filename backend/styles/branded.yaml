@@ -1,0 +1,15 @@
+id: branded
+name: "Branded (Warm + Watermark)"
+description: "Warm grade plus a text watermark in the corner. Edit the handle in this file."
+filters: >-
+  eq=contrast=1.06:saturation=1.1
+watermark:
+  text: "@edidom"
+  position: bottom-right
+  fontsize_frac: 0.045
+  color: white
+  opacity: 0.92
+  box: true
+  boxcolor: black
+  boxopacity: 0.3
+  shadow: true

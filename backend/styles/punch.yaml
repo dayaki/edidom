@@ -1,0 +1,6 @@
+id: punch
+name: "Punchy Viral"
+description: "High-contrast, vivid, slightly sharpened — the attention-grab short-form look."
+filters: >-
+  eq=contrast=1.18:saturation=1.28:brightness=0.02,
+  unsharp=5:5:0.8:5:5:0.0

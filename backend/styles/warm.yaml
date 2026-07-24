@@ -1,0 +1,7 @@
+id: warm
+name: "Warm Cinematic"
+description: "Warm, slightly lifted-shadow grade with gentle contrast and saturation."
+# eq for contrast/saturation, curves to warm highlights and cool-neutral shadows.
+filters: >-
+  eq=contrast=1.08:saturation=1.12:gamma=1.02,
+  curves=r='0/0.03 0.5/0.55 1/0.98':b='0/0.02 0.5/0.45 1/0.95'

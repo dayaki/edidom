@@ -1,0 +1,17 @@
+id: viral
+name: "Viral / Short-form Moments"
+description: "Find clips with strong short-form potential — hooks, punchlines, hot takes, and emotional peaks."
+prompt: |
+  Find moments with the strongest potential to perform as standalone short-form
+  clips (Reels / Shorts / TikTok). Prioritize:
+  - A strong hook in the first few seconds (a bold claim, a question, a surprising statement).
+  - Self-contained payoff — the clip makes sense without the surrounding context.
+  - High emotional energy: humor, awe, controversy, a vulnerable admission, or a
+    satisfying "aha" moment.
+  - Quotable, punchy language a viewer would want to share or repeat.
+  Avoid slow setups, rambling tangents, and moments that only land with prior context.
+min_seconds: 15
+max_seconds: 60
+max_candidates: 15
+pre_roll: 0.4
+post_roll: 0.6
