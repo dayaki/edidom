@@ -1,59 +1,52 @@
 import Foundation
 import SwiftUI
 
-/// App-wide state: backend connection, registries, media list, and the
-/// currently selected media that the Editor / Highlights views act on.
+/// App-wide state for the fully-native app: the persisted media library, the
+/// selected media, and the layout/style registries. No backend, no HTTP.
 @MainActor
 final class AppState: ObservableObject {
-    let api = APIClient()
-
     @Published var media: [Media] = []
-    @Published var layouts: [Registry] = []
-    @Published var styles: [Registry] = []
     @Published var selectedMedia: Media?
 
-    @Published var backendConnected = false
-    @Published var anthropicKey = false
+    let layouts = Registries.layouts
+    let styles = Registries.styles
 
-    func loadInitial() async {
-        await checkHealth()
-        if backendConnected {
-            await refreshRegistries()
-            await refreshMedia()
+    init() {
+        loadLibrary()
+    }
+
+    // MARK: Library persistence (JSON in Application Support)
+
+    func loadLibrary() {
+        guard let data = try? Data(contentsOf: AppPaths.libraryFile) else { return }
+        if let items = try? JSONDecoder().decode([Media].self, from: data) {
+            // Drop entries whose source file has since moved/been deleted.
+            media = items.filter { FileManager.default.fileExists(atPath: $0.path) }
         }
     }
 
-    func checkHealth() async {
-        do {
-            let h = try await api.health()
-            backendConnected = true
-            anthropicKey = h.anthropic_key
-        } catch {
-            backendConnected = false
+    private func saveLibrary() {
+        if let data = try? JSONEncoder().encode(media) {
+            try? data.write(to: AppPaths.libraryFile)
         }
     }
 
-    func refreshMedia() async {
-        do { media = try await api.listMedia() } catch { /* keep last known */ }
-    }
-
-    func refreshRegistries() async {
-        do {
-            layouts = try await api.layouts()
-            styles = try await api.styles()
-        } catch { /* keep last known */ }
-    }
-
-    /// Poll a job to completion on the main actor, reporting progress along the
-    /// way. Runs entirely on `@MainActor` so callers can touch `@State` safely.
-    func poll(_ id: Int, onProgress: (RenderJob) -> Void) async throws -> RenderJob {
-        var job = try await api.getJob(id)
-        while !job.isTerminal {
-            onProgress(job)
-            try await Task.sleep(nanoseconds: 400_000_000)
-            job = try await api.getJob(id)
+    /// Probe + register a file (register-in-place). Returns the Media; skips
+    /// duplicates by path.
+    @discardableResult
+    func register(url: URL) async throws -> Media {
+        if let existing = media.first(where: { $0.path == url.path }) {
+            return existing
         }
-        onProgress(job)
-        return job
+        let item = try await MediaProbe.probe(url: url)
+        media.insert(item, at: 0)
+        saveLibrary()
+        return item
+    }
+
+    func remove(_ item: Media) {
+        media.removeAll { $0.id == item.id }
+        if selectedMedia?.id == item.id { selectedMedia = nil }
+        saveLibrary()
     }
 }

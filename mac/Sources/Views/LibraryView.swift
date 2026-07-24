@@ -21,19 +21,18 @@ struct LibraryView: View {
                 Text("Library — \(app.media.count) item\(app.media.count == 1 ? "" : "s")")
                     .font(.headline)
                 if app.media.isEmpty {
-                    Text("No media yet. Register a file above to get started.")
+                    Text("No media yet. Add a video above to get started.")
                         .foregroundStyle(.secondary)
                 }
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(app.media) { media in
-                        MediaCard(media: media) { open(media) }
+                        MediaCard(media: media, onEdit: { open(media) }, onRemove: { app.remove(media) })
                     }
                 }
             }
             .padding(20)
         }
         .navigationTitle("Library")
-        .task { await app.refreshMedia() }
     }
 
     private var addMedia: some View {
@@ -42,13 +41,13 @@ struct LibraryView: View {
                 HStack {
                     TextField("/absolute/path/to/video.mp4", text: $path)
                         .textFieldStyle(.roundedBorder)
-                        .onSubmit(register)
+                        .onSubmit { register(URL(fileURLWithPath: path.trimmingCharacters(in: .whitespaces))) }
                     Button("Choose…", action: chooseFile)
-                    Button("Register", action: register)
+                    Button("Add", action: { register(URL(fileURLWithPath: path.trimmingCharacters(in: .whitespaces))) })
                         .buttonStyle(.borderedProminent)
                         .disabled(busy || path.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-                Text("Register-in-place references the file where it lives — nothing is copied.")
+                Text("Files are referenced where they live (register-in-place). Supported: mp4/mov (H.264/HEVC/ProRes).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -65,25 +64,22 @@ struct LibraryView: View {
 
     private func chooseFile() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.movie, .video, .audiovisualContent]
+        panel.allowedContentTypes = [.movie, .video, .mpeg4Movie, .quickTimeMovie]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         if panel.runModal() == .OK, let url = panel.url {
-            path = url.path
-            register()
+            register(url)
         }
     }
 
-    private func register() {
-        let trimmed = path.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
+    private func register(_ url: URL) {
+        guard !url.path.isEmpty else { return }
         busy = true
         error = nil
         Task {
             do {
-                _ = try await app.api.registerMedia(path: trimmed)
+                _ = try await app.register(url: url)
                 path = ""
-                await app.refreshMedia()
             } catch {
                 self.error = error.localizedDescription
             }
@@ -96,42 +92,31 @@ private struct MediaCard: View {
     @EnvironmentObject var app: AppState
     let media: Media
     var onEdit: () -> Void
+    var onRemove: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            AsyncImage(
-                url: app.api.stillURL(
-                    mediaId: media.id,
-                    t: min(1.0, max(0.0, media.duration / 2)),
-                    layout: "original",
-                    style: "clean"
-                )
-            ) { phase in
-                switch phase {
-                case .success(let image):
-                    image.resizable().scaledToFit()
-                case .failure:
-                    Image(systemName: "film").font(.largeTitle).foregroundStyle(.secondary)
-                default:
-                    ProgressView()
-                }
-            }
+            StillImageView(
+                media: media,
+                time: min(1.0, max(0.0, media.duration / 2)),
+                layout: Registries.layout("original"),
+                style: Registries.style("clean"),
+                maxDim: 480
+            )
             .frame(height: 130)
             .frame(maxWidth: .infinity)
-            .background(Color.black)
             .clipShape(RoundedRectangle(cornerRadius: 8))
 
-            Text(media.original_name)
+            Text(media.originalName)
                 .font(.subheadline).bold()
                 .lineLimit(1)
-                .help(media.original_name)
+                .help(media.originalName)
 
             HStack(spacing: 8) {
                 Text(Timecode.format(media.duration))
                 Text("\(media.width)×\(media.height)")
-                Text(media.video_codec)
-                Text(media.playability)
-                    .foregroundStyle(media.playability.hasPrefix("proxy") ? .orange : .green)
+                Text(media.videoCodec)
+                if !media.hasAudio { Text("no audio").foregroundStyle(.orange) }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
@@ -144,5 +129,8 @@ private struct MediaCard: View {
         .padding(10)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.primary.opacity(0.06)))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08)))
+        .contextMenu {
+            Button("Remove from library", role: .destructive, action: onRemove)
+        }
     }
 }

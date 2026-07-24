@@ -6,7 +6,6 @@ enum Section: Hashable {
 
 struct RootView: View {
     @EnvironmentObject var app: AppState
-    @EnvironmentObject var backend: BackendManager
     @State private var section: Section? = .library
 
     var body: some View {
@@ -23,12 +22,17 @@ struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 250)
             .safeAreaInset(edge: .bottom) {
-                backendStatus.padding(12)
+                HStack(spacing: 6) {
+                    Image(systemName: "film.stack").foregroundStyle(.secondary)
+                    Text("\(app.media.count) in library")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                }
+                .padding(12)
             }
         } detail: {
             detail
         }
-        .task { await app.loadInitial() }
     }
 
     @ViewBuilder private var detail: some View {
@@ -48,48 +52,6 @@ struct RootView: View {
                 placeholder("Pick a video in the Library first.")
             }
         }
-    }
-
-    @ViewBuilder private var backendStatus: some View {
-        HStack(spacing: 8) {
-            switch backend.status {
-            case .idle, .checking:
-                ProgressView().controlSize(.small)
-                Text("Checking backend…").font(.caption)
-            case .starting:
-                ProgressView().controlSize(.small)
-                Text("Starting backend…").font(.caption)
-            case .connected(let managed):
-                dot(.green)
-                Text(managed ? "Backend running" : "Backend connected").font(.caption)
-                Spacer()
-            case .needsBackendFolder:
-                dot(.orange)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Backend not found").font(.caption)
-                    Button("Locate backend folder…") {
-                        Task { await backend.chooseBackendFolder() }
-                    }
-                    .buttonStyle(.link)
-                    .font(.caption2)
-                }
-                Spacer()
-            case .failed(let message):
-                dot(.red)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Backend failed").font(.caption)
-                    Button("Retry") { Task { await backend.retry() } }
-                        .buttonStyle(.link)
-                        .font(.caption2)
-                        .help(message)
-                }
-                Spacer()
-            }
-        }
-    }
-
-    private func dot(_ color: Color) -> some View {
-        Circle().fill(color).frame(width: 8, height: 8)
     }
 
     private func placeholder(_ text: String) -> some View {

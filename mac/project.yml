@@ -29,6 +29,21 @@ targets:
         LD_RUNPATH_SEARCH_PATHS:
           - "$(inherited)"
           - "@executable_path/../Frameworks"
+  # Headless smoke test: exercises the native render pipeline end-to-end.
+  edidom-smoke:
+    type: tool
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: Sources/Core
+      - path: Smoke
+    settings:
+      base:
+        PRODUCT_NAME: edidom-smoke
+        PRODUCT_BUNDLE_IDENTIFIER: com.edidom.smoke
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+
 schemes:
   edidom:
     build:
@@ -38,3 +53,9 @@ schemes:
       config: Debug
     archive:
       config: Release
+  edidom-smoke:
+    build:
+      targets:
+        edidom-smoke: all
+    run:
+      config: Debug
