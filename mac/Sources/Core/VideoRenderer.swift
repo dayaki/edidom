@@ -14,12 +14,11 @@ private final class ExportBox: @unchecked Sendable {
     init(_ session: AVAssetExportSession) { self.session = session }
 }
 
-/// Renders a trimmed clip through a layout + style to a file, entirely with
-/// AVFoundation + Core Image (no ffmpeg). Trim → composition, look → per-frame
-/// Core Image via AVVideoComposition, encode → AVAssetExportSession (VideoToolbox).
+/// Renders clips through a layout + style to a file, entirely with AVFoundation
+/// + Core Image (no ffmpeg). Trim/concat → composition, look → per-frame Core
+/// Image via AVVideoComposition, encode → AVAssetExportSession (VideoToolbox).
 enum VideoRenderer {
     static let ciContext = CIContext(options: [.cacheIntermediates: false])
-
     static let previewMaxDim = 854
 
     static func renderSize(layout: LayoutDef, display: CGSize, quality: RenderQuality) -> CGSize {
@@ -33,46 +32,74 @@ enum VideoRenderer {
         }
     }
 
+    /// Export a single trimmed clip.
     @MainActor
     static func export(
-        source: URL,
-        start: Double,
-        end: Double,
-        layout: LayoutDef,
-        style: StyleDef,
-        quality: RenderQuality,
-        to outURL: URL,
-        onProgress: @escaping (Double) -> Void
+        source: URL, start: Double, end: Double,
+        layout: LayoutDef, style: StyleDef, quality: RenderQuality,
+        to outURL: URL, onProgress: @escaping (Double) -> Void
+    ) async throws {
+        try await render(
+            source: source,
+            ranges: [(max(0, start), max(start + 0.05, end))],
+            layout: layout, style: style, quality: quality, to: outURL, onProgress: onProgress
+        )
+    }
+
+    /// Render one or more source time ranges (in order) through layout+style into
+    /// a single output. One range = a trimmed clip; many = a compilation.
+    @MainActor
+    static func render(
+        source: URL, ranges: [(Double, Double)],
+        layout: LayoutDef, style: StyleDef, quality: RenderQuality,
+        to outURL: URL, onProgress: @escaping (Double) -> Void
     ) async throws {
         let asset = AVURLAsset(url: source)
         guard let vTrack = try await asset.loadTracks(withMediaType: .video).first else {
             throw RenderError.noVideoTrack
         }
+        let aTrack = try await asset.loadTracks(withMediaType: .audio).first
         let natural = try await vTrack.load(.naturalSize)
         let transform = try await vTrack.load(.preferredTransform)
         let display = Geometry.displaySize(natural: natural, transform: transform)
         let outSize = renderSize(layout: layout, display: display, quality: quality)
 
-        // Trim into a composition (timeline resets to 0).
         let composition = AVMutableComposition()
-        let startTime = CMTime(seconds: max(0, start), preferredTimescale: 600)
-        let endTime = CMTime(seconds: max(start + 0.05, end), preferredTimescale: 600)
-        let range = CMTimeRange(start: startTime, end: endTime)
-
         guard let compV = composition.addMutableTrack(
             withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid
         ) else { throw RenderError.exportInit }
-        try compV.insertTimeRange(range, of: vTrack, at: .zero)
+        let compA = aTrack != nil
+            ? composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+            : nil
 
-        if let aTrack = try await asset.loadTracks(withMediaType: .audio).first {
-            if let compA = composition.addMutableTrack(
-                withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid
-            ) {
-                try? compA.insertTimeRange(range, of: aTrack, at: .zero)
+        var cursor = CMTime.zero
+        for (start, end) in ranges {
+            let s = CMTime(seconds: max(0, start), preferredTimescale: 600)
+            let e = CMTime(seconds: max(start + 0.05, end), preferredTimescale: 600)
+            let range = CMTimeRange(start: s, end: e)
+            try compV.insertTimeRange(range, of: vTrack, at: cursor)
+            if let aTrack, let compA {
+                try? compA.insertTimeRange(range, of: aTrack, at: cursor)
             }
+            cursor = cursor + range.duration
         }
 
-        // Per-frame Core Image pipeline.
+        let videoComposition = makeVideoComposition(
+            for: composition, transform: transform, outSize: outSize, layout: layout, style: style
+        )
+
+        try await runExport(
+            composition, videoComposition: videoComposition, quality: quality,
+            to: outURL, onProgress: onProgress
+        )
+    }
+
+    // MARK: Shared building blocks
+
+    static func makeVideoComposition(
+        for composition: AVMutableComposition, transform: CGAffineTransform,
+        outSize: CGSize, layout: LayoutDef, style: StyleDef
+    ) -> AVMutableVideoComposition {
         let wmImage = style.watermark.flatMap {
             WatermarkRenderer.ciImage(for: $0, canvasHeight: outSize.height)
         }
@@ -81,9 +108,7 @@ enum VideoRenderer {
         let grade = style.grade
         let ctx = ciContext
 
-        let videoComposition = AVMutableVideoComposition(
-            asset: composition
-        ) { request in
+        let vc = AVMutableVideoComposition(asset: composition) { request in
             let upright = request.sourceImage.transformed(by: transform)
             let atOrigin = upright.transformed(
                 by: CGAffineTransform(translationX: -upright.extent.minX, y: -upright.extent.minY)
@@ -94,9 +119,15 @@ enum VideoRenderer {
             )
             request.finish(with: output, context: ctx)
         }
-        videoComposition.renderSize = outSize
-        videoComposition.frameDuration = CMTime(value: 1, timescale: 30)
+        vc.renderSize = outSize
+        vc.frameDuration = CMTime(value: 1, timescale: 30)
+        return vc
+    }
 
+    static func runExport(
+        _ composition: AVMutableComposition, videoComposition: AVMutableVideoComposition,
+        quality: RenderQuality, to outURL: URL, onProgress: @escaping (Double) -> Void
+    ) async throws {
         let preset = quality == .preview
             ? AVAssetExportPresetMediumQuality
             : AVAssetExportPresetHighestQuality
@@ -108,11 +139,7 @@ enum VideoRenderer {
         session.outputFileType = .mp4
         try? FileManager.default.removeItem(at: outURL)
 
-        // AVAssetExportSession isn't Sendable, but cancelExport()/progress/status
-        // are safe to touch from any thread; box it so the cancellation handler
-        // and progress loop can hold it without a data race.
         let box = ExportBox(session)
-
         try await withTaskCancellationHandler {
             let progressLoop = Task { @MainActor in
                 while !Task.isCancelled {

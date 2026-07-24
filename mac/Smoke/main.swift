@@ -36,6 +36,27 @@ Task {
             layout: Registries.layout("vertical_blur"), style: Registries.style("warm")
         )
         print("still: \(Int(still.size.width))x\(Int(still.size.height))")
+
+        // Compilation: two ranges concatenated through one layout/style.
+        let compOut = outDir.appendingPathComponent("smoke-compilation.mp4")
+        try await VideoRenderer.render(
+            source: src, ranges: [(0.5, 2.5), (3.5, 5.0)],
+            layout: Registries.layout("vertical_blur"), style: Registries.style("clean"),
+            quality: .final, to: compOut, onProgress: { _ in }
+        )
+        let cp = try await MediaProbe.probe(url: compOut)
+        print("compile (2 clips, expect ~3.5s) -> \(cp.width)x\(cp.height) dur=\(fmt(cp.duration)) audio=\(cp.hasAudio)")
+
+        // Optional transcription pass: `edidom-smoke <in> <out> --transcribe <speechFile>`
+        if args.count >= 5, args[3] == "--transcribe" {
+            let speech = URL(fileURLWithPath: args[4])
+            print("transcribing \(speech.lastPathComponent)…")
+            let segs = try await Transcription.transcribe(url: speech) { _ in }
+            print("transcript: \(segs.count) segments")
+            for s in segs.prefix(6) {
+                print("  [\(s.idx)] \(fmt(s.start))-\(fmt(s.end)): \(s.text.prefix(60))")
+            }
+        }
         print("OK")
     } catch {
         print("FAIL: \(error)")

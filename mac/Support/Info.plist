@@ -24,6 +24,10 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<!-- On-device transcription (SpeechAnalyzer). Local-file transcription needs
+	     no mic access; this key is kept as a precaution. -->
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>edidom transcribes your videos on-device to find highlight moments.</string>
 	<!-- The app talks to the local Python backend over http://127.0.0.1:8000.
 	     NSAllowsLocalNetworking exempts loopback/local hosts from ATS so plain
 	     HTTP to the backend is permitted, without opening arbitrary cleartext. -->

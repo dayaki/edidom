@@ -1,23 +1,23 @@
 import SwiftUI
 
-enum Section: Hashable {
+enum NavSection: Hashable {
     case library, editor, highlights
 }
 
 struct RootView: View {
     @EnvironmentObject var app: AppState
-    @State private var section: Section? = .library
+    @State private var section: NavSection? = .library
 
     var body: some View {
         NavigationSplitView {
             List(selection: $section) {
                 Label("Library", systemImage: "square.grid.2x2")
-                    .tag(Section.library)
+                    .tag(NavSection.library)
                 Label("Clip Editor", systemImage: "scissors")
-                    .tag(Section.editor)
+                    .tag(NavSection.editor)
                     .disabled(app.selectedMedia == nil)
                 Label("Highlights", systemImage: "sparkles")
-                    .tag(Section.highlights)
+                    .tag(NavSection.highlights)
                     .disabled(app.selectedMedia == nil)
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210, max: 250)
@@ -46,8 +46,8 @@ struct RootView: View {
                 placeholder("Pick a video in the Library to start editing.")
             }
         case .highlights:
-            if app.selectedMedia != nil {
-                HighlightsView()
+            if let media = app.selectedMedia {
+                HighlightsView(media: media).id(media.id)
             } else {
                 placeholder("Pick a video in the Library first.")
             }

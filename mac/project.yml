@@ -2,7 +2,7 @@ name: edidom
 options:
   bundleIdPrefix: com.edidom
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -14,7 +14,7 @@ targets:
   edidom:
     type: application
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Sources
     settings:
@@ -33,7 +33,7 @@ targets:
   edidom-smoke:
     type: tool
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "26.0"
     sources:
       - path: Sources/Core
       - path: Smoke
